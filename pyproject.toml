@@ -1,0 +1,17 @@
+[tool.poetry]
+name = "Collab"
+version = "0.1.0"
+description = "collabs"
+authors = ["Telegrammer bihug95@gmail.com"]
+readme = "README.md"
+
+
+
+[tool.poetry.dependencies]
+python = "^3.10"
+fastapi = {extras = ["standart"], version = "^0.129.0"}
+dishka = "^1.8.0"
+pydantic-settings = "^2.13.0"
+faststream = {extras = ["kafka", "redis"], version = "^0.6.6"}
+uvicorn = "^0.41.0"
+black = "^26.1.0"
