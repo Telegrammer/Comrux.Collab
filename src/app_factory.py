@@ -17,6 +17,7 @@ from setup import (
     PresentationProvider,
 )
 
+from presentation.ws.controllers.documents import router
 
 logger = logging.getLogger("__name__")
 logging.basicConfig(
@@ -47,6 +48,7 @@ def create_app() -> FastAPI:
         await broker.stop()
 
     app = FastAPI(lifespan=lifespan)
+    app.include_router(router)
 
     app.add_middleware(
         CORSMiddleware,
