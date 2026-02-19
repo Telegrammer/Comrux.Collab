@@ -22,6 +22,7 @@ var/
 wheels/
 share/python-wheels/
 *.egg-info/
+certificates/
 .installed.cfg
 *.egg
 MANIFEST
@@ -136,6 +137,7 @@ celerybeat.pid
 
 # Environments
 .env
+.env_app
 .envrc
 .venv
 env/
