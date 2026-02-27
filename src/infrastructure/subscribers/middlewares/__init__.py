@@ -1,0 +1,1 @@
+from .inject_document_id_from_message import InjectDocumentIdFromMessageMiddleware
