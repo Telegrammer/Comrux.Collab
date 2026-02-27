@@ -15,13 +15,18 @@ from setup import (
     ApplicationProvider,
     DomainProvider,
     PresentationProvider,
+    RoomProvider,
 )
+from application.ports.room import SavePolicy
 
+from infrastructure.subscribers.documents import document_created_sub_router
+from infrastructure.subscribers.middlewares import InjectDocumentIdFromMessageMiddleware
 from presentation.ws.controllers.documents import router
 
 logger = logging.getLogger("__name__")
 logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 
 
@@ -32,20 +37,24 @@ def create_app() -> FastAPI:
         DomainProvider(),
         ApplicationProvider(),
         PresentationProvider(),
+        RoomProvider(),
         context={Settings: settings, KafkaBroker: broker},
     )
 
+    broker.include_router(document_created_sub_router)
     faststream_integration.setup_dishka(
         container, FastStream(broker, context=ContextRepo())
     )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        async with container() as app_state:
-            app.state.container = app_state
-            await broker.start()
+        save_policy = await container.get(SavePolicy)
+        await save_policy.start()
+        await broker.start()
         yield
+        await save_policy.stop()
         await broker.stop()
+        await container.close()
 
     app = FastAPI(lifespan=lifespan)
     app.include_router(router)

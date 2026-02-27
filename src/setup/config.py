@@ -1,6 +1,6 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import BaseModel, field_validator
-from pydantic import PostgresDsn, KafkaDsn
+from pydantic import RedisDsn, KafkaDsn
 from pathlib import Path
 from enum import StrEnum
 
@@ -49,6 +49,14 @@ class JwtAuthConfig(AuthConfig):
             raise ValueError("Expire time must be between 5 minutes and 24 hours")
 
 
+class DatabaseConfig(BaseModel):
+    s3_endpoint_url: str = "http://localhost:9000"
+    s3_access_key: str
+    s3_secret_key: str
+    s3_region: str = "us-east-1"
+    redis_url: RedisDsn
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env_app",
@@ -58,6 +66,7 @@ class Settings(BaseSettings):
     )
     run: RunConfig = RunConfig()
     transport: TransportConfig
+    db: DatabaseConfig
     auth: JwtAuthConfig
 
 
