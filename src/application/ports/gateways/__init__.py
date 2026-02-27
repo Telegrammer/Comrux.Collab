@@ -1,0 +1,2 @@
+from .document import DocumentCommandGateway, DocumentQueryGateway
+from .document_version import DocumentVersionCommandGateway, DocumentVersionQueryGateway
