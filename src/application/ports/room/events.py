@@ -1,4 +1,4 @@
-from domain.value_objects import Location
+from domain.value_objects import Location, Actor
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -12,14 +12,20 @@ class RoomEvent(ABC):
         raise NotImplementedError
 
 
-class RoomEventType:
-    CLIENT_LEFT = "client_left"
-    ROOM_EMPTY = "room_empty"
-    ROOM_MODIFIED = "room_modified"
+@dataclass(frozen=True)
+class ActorEvent(RoomEvent, ABC):
+    actor: Actor
 
 
 @dataclass(frozen=True)
-class ClientLeftEvent(RoomEvent):
+class ClientJoinedEvent(ActorEvent):
+
+    async def accept(self, visitor: "RoomEventListener") -> None:
+        await visitor.on_client_joined(self)
+
+
+@dataclass(frozen=True)
+class ClientLeftEvent(ActorEvent):
 
     async def accept(self, visitor: "RoomEventListener") -> None:
         await visitor.on_client_left(self)
@@ -42,6 +48,10 @@ class RoomModifiedEvent(RoomEvent):
 class RoomEventListener(ABC):
 
     @abstractmethod
+    async def on_client_joined(self, event: ClientJoinedEvent) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
     async def on_client_left(self, event: ClientLeftEvent) -> None:
         raise NotImplementedError
 
@@ -61,7 +71,11 @@ class RoomEventPublisher(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def publish_client_left(self, location: Location) -> None:
+    async def publish_client_joined(self, location: Location, actor: Actor) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    async def publish_client_left(self, location: Location, actor: Actor) -> None:
         raise NotImplementedError
 
     @abstractmethod
