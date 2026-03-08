@@ -22,7 +22,7 @@ class ApplicationProvider(Provider):
         source=MinIODocumentCommandGateway,
         provides=DocumentCommandGateway,
     )
-    clock = provide(source=TimestampClock, provides=Clock)
+    clock = provide(source=TimestampClock, provides=Clock, scope=Scope.APP)
 
     create_document_usecase = provide(CreateDocumentUsecase)
     create_document_composition = provide(CreateDocumentComposition)
