@@ -4,3 +4,4 @@ from .future_datetime import FutureDatetime
 from .passed_datetime import PassedDatetime
 from .name import Name
 from .location import Location
+from .actor import ActorType, Actor
