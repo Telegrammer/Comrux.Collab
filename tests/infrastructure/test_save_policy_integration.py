@@ -16,6 +16,7 @@ from application.ports.room import RoomEventPublisher
 from application.services.room_lifecycle import RoomLifecycleHandler
 from application.services.room_saver import RoomSaver
 from domain.entities.document import DocumentLocation
+from domain.value_objects import Actor
 from domain.ports import CRDTCodec
 from domain.services import DocumentVersionService
 from infrastructure.adapters import StorageKeys
@@ -110,6 +111,11 @@ def _make_valid_ydoc_snapshot() -> bytes:
     """Produce valid Y.Doc bytes for DocumentVersionService.create_version."""
     ydoc = Y.YDoc()
     return Y.encode_state_as_update(ydoc)
+
+
+def _test_actor() -> Actor:
+    """Actor for infrastructure tests."""
+    return Actor(id="test-user-1", name="Test User")
 
 
 # ── Tests ────────────────────────────────────────────────────────────────────────
@@ -299,7 +305,7 @@ async def test_full_save_flow_draft_then_commit_to_minio_on_room_close(
         assert draft is not None
         assert draft == snapshot
 
-        await publisher.publish_client_left(document_location)
+        await publisher.publish_client_left(document_location, _test_actor())
 
         group_id = document_location.group_id.value
         doc_id = document_location.element_id.value
