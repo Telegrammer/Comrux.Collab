@@ -1,0 +1,95 @@
+@startuml collaborative-editing-sequence
+!theme plain
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+title Процесс совместного редактирования документа
+
+actor "Актор A" as A
+actor "Актор B" as B
+participant "WS Endpoint\n/ws" as WS
+participant "JoinDocumentRoom" as Join
+participant "RoomRegistry" as Reg
+participant "Room\n(YpyRoom)" as Room
+participant "ServeConnection" as Serve
+participant "RoomEventPublisher" as Events
+participant "RoomSaver" as Saver
+participant "RoomLifecycle" as Lifecycle
+participant "DocumentVersionGateway" as Gateway
+participant "Redis" as Redis
+participant "MinIO" as MinIO
+
+== Подключение ==
+
+A -> WS: WS connect (ticket)
+note over WS: Валидация тикета\n(упрощённо)
+WS -> WS: accept()
+WS -> Join: JoinDocumentRoomRequest(location)
+Join -> Reg: get(location)
+
+alt Комната уже есть
+    Reg --> Join: room
+else Комнаты нет
+    Join -> Join: Загрузить Document из Redis/MinIO
+    Join -> Join: Создать room (YRoom + YDoc)
+    Join -> Reg: register(location, room)
+    Reg --> Join: room
+end
+
+Join --> WS: room
+WS -> Serve: ServeConnectionRequest(room, connection, location)
+Serve -> Room: handle_connection(connection)
+Room -> Room: yroom.serve(connection)
+activate Room
+
+... B подключается аналогично ...
+
+== Редактирование ==
+
+A -> Room: Y.js update (через WS)
+Room -> Room: YDoc.apply_update
+Room -> Room: observe_after_transaction
+Room -> Events: publish_room_modified(location)
+Room -> B: broadcast update (sync)
+
+B -> Room: Y.js update
+Room -> Room: YDoc.apply_update
+Room -> Events: publish_room_modified(location)
+Room -> A: broadcast update (sync)
+
+note over Events: PeriodicSavePolicy каждые 30 сек
+Events -> Saver: save_if_dirty(location)
+Saver -> Room: get_snapshot()
+Room --> Saver: bytes (Y.encode_state_as_update)
+Saver -> Gateway: save_draft(location, snapshot)
+Gateway -> Redis: SET doc:draft
+
+== Выход и завершение сессии ==
+
+A -> WS: disconnect
+WS -> Serve: [finally]
+Serve -> Events: publish_client_left(location)
+deactivate Room
+
+B -> WS: disconnect
+WS -> Serve: [finally]
+Serve -> Events: publish_client_left(location)
+
+Events -> Lifecycle: on_client_left(event)
+Lifecycle -> Reg: get(location)
+Reg --> Lifecycle: room
+Lifecycle -> Lifecycle: room.is_empty == true
+
+Lifecycle -> Room: get_snapshot()
+Room --> Lifecycle: bytes
+Lifecycle -> Gateway: commit_version(location, snapshot, now)
+
+Gateway -> Gateway: create_version (delta, state_vector)
+Gateway -> MinIO: put snapshot.bin, delta.bin, state_vector.bin
+Gateway -> MinIO: put latest.snapshot
+Gateway -> Redis: update sv, version; delete draft
+Gateway --> Lifecycle: DocumentVersion
+
+Lifecycle -> Reg: remove(location)
+
+@enduml

@@ -49,11 +49,11 @@ class PeriodicSavePolicy(SavePolicy):
     async def _save_all_dirty(self) -> None:
         tasks: list[asyncio.Task] = []
 
-        for path, room in self._registry.get_all().items():  # get_all now returns dict
+        for path, room in self._registry.get_all().items():
             if not room.is_dirty:
                 continue
 
-            location = self._registry.get_location(path)  # uses get_location
+            location = self._registry.get_location(path)
             if location is None:
                 continue
 
@@ -67,6 +67,5 @@ class PeriodicSavePolicy(SavePolicy):
             await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _save_with_limit(self, location: Location) -> None:
-        """Семафор не даёт открыть 1000 соединений к MinIO разом."""
         async with self._semaphore:
             await self._saver.save_if_dirty(location)

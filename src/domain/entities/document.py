@@ -14,4 +14,3 @@ class Document(Entity[DocumentId]):
     location: DocumentLocation
     current_version: DocumentVersionId
     content: bytes = field(default=b"", repr=False)
-    state_vector: bytes = field(default=b"", repr=False)

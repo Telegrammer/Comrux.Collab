@@ -1,0 +1,62 @@
+# Commit commands for dev branch
+# Run in order. Excludes tests/.env.bak (backup file).
+
+git checkout dev
+
+# 1. Project config
+git add .gitignore
+git commit -m "Add .cursor to gitignore"
+
+# 2. Domain: Actor value object
+git add src/domain/value_objects/actor.py src/domain/value_objects/__init__.py
+git commit -m "Introduce Actor value object with ActorType"
+
+# 3. Application ports: Room events with Actor
+git add src/application/ports/room/events.py src/application/ports/room/__init__.py
+git commit -m "Add Actor to room events (ClientJoinedEvent, ClientLeftEvent)"
+
+# 4. Application ports: Presence tracker
+git add src/application/ports/presence.py src/application/ports/__init__.py
+git commit -m "Add PresenceTracker port for room presence tracking"
+
+# 5. Application ports: Connection
+git add src/application/ports/connection.py
+git commit -m "Add accept and close methods to Connection protocol"
+
+# 6. Application usecases: Serve connection with Actor
+git add src/application/usecases/serve_connection.py src/application/usecases/__init__.py
+git commit -m "Pass Actor to serve connection usecase"
+
+# 7. Application services: Room presence and lifecycle
+git add src/application/services/room_presence.py src/application/services/room_lifecycle.py
+git commit -m "Add RoomPresenceHandler and update RoomLifecycleHandler for Actor events"
+
+# 8. Infrastructure: Presence adapter
+git add src/infrastructure/adapters/presence.py
+git commit -m "Implement InMemoryPresenceTracker adapter"
+
+# 9. Infrastructure: Room events and room
+git add src/infrastructure/room/events.py src/infrastructure/room/room.py
+git commit -m "Update room infrastructure for Actor-based events"
+
+# 10. Presentation: Remove auth, add ticket system
+git add src/presentation/ws/auth.py
+git commit -m "Remove ws auth module"
+
+git add src/presentation/exceptions/ src/presentation/models/ src/presentation/presenters/
+git commit -m "Add ticket exceptions, models and presenters"
+
+git add src/presentation/handlers/ src/presentation/ws/connection.py src/presentation/ws/controllers/documents.py
+git commit -m "Add EditDocumentHandler and update WS connection for ticket auth"
+
+# 11. Setup: Wire providers and app factory
+git add src/setup/providers/application_provider.py src/setup/providers/presentation_provider.py src/setup/providers/room_provider.py src/app_factory.py
+git commit -m "Wire presence and ticket auth in providers, extend CORS origins"
+
+# 12. Tests
+git add tests/conftest.py tests/infrastructure/test_save_policy_integration.py tests/presentation/
+git commit -m "Add presentation tests and update conftest"
+
+# 13. Documentation
+git add docs/
+git commit -m "Add collaborative editing sequence documentation"
