@@ -8,7 +8,7 @@ from setup.config import Settings
 
 
 from presentation.presenters import TicketPresenter
-from presentation.handlers import EditDocumentHandler
+from presentation.handlers import EditDocumentHandler, GetDocumentContentHandler
 from presentation.presenters.ticket_registry import TicketRegistry
 
 
@@ -26,3 +26,6 @@ class PresentationProvider(Provider):
     ticket_registry = provide(TicketRegistry, scope=Scope.APP)
 
     edit_document_handler = provide(EditDocumentHandler)
+    get_document_content_handler = provide(
+        GetDocumentContentHandler, scope=Scope.REQUEST
+    )
