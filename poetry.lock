@@ -728,6 +728,22 @@ standard = ["email-validator (>=2.0.0)", "fastapi-cli[standard] (>=0.0.8)", "htt
 standard-no-fastapi-cloud-cli = ["email-validator (>=2.0.0)", "fastapi-cli[standard-no-fastapi-cloud-cli] (>=0.0.8)", "httpx (>=0.23.0,<1.0.0)", "jinja2 (>=3.1.5)", "pydantic-extra-types (>=2.0.0)", "pydantic-settings (>=2.0.0)", "python-multipart (>=0.0.18)", "uvicorn[standard] (>=0.12.0)"]
 
 [[package]]
+name = "fastapi-error-map"
+version = "0.9.10"
+description = "Elegant per-endpoint error handling for FastAPI that keeps OpenAPI in sync"
+optional = false
+python-versions = ">=3.9"
+groups = ["main"]
+files = [
+    {file = "fastapi_error_map-0.9.10-py3-none-any.whl", hash = "sha256:5bf727bf7de3a4aabdcb5107e29281b812060c6c198a16264e7fee20aa3c4c89"},
+    {file = "fastapi_error_map-0.9.10.tar.gz", hash = "sha256:38a62f48981515e5e861691d70c06675bb021e1c5be347d03518b09699d27ad4"},
+]
+
+[package.dependencies]
+fastapi = ">=0.100,<1.0"
+packaging = ">=21.0"
+
+[[package]]
 name = "faststream"
 version = "0.6.6"
 description = "FastStream: the simplest way to work with a messaging queues"
@@ -2720,4 +2736,4 @@ test = ["mypy", "pre-commit", "pytest", "pytest-asyncio", "uvicorn", "websockets
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.10"
-content-hash = "bf968f19a0c0cfa449399ba78e17fdf4419e4508f2650fef74d8f5660ccfe618"
+content-hash = "2a51936b73684560de7459a928cd828a87943d1a7ecc724c499930493e4d2875"
