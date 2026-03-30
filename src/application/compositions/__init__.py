@@ -1,1 +1,2 @@
 from .create_document import CreateDocumentComposition
+from .delete_document_content import DeleteDocumentContentComposition
