@@ -129,20 +129,34 @@ class DocumentVersionCommandGatewayImpl(DocumentVersionCommandGateway):
     # ── удаление ─────────────────────────────────────────────
 
     async def delete_document(self, location: DocumentLocation) -> None:
-        doc_id = location.element_id.value
-        group_id = location.group_id
+        await self.delete_documents([location])
 
-        # Redis
-        await self._redis.delete(
-            StorageKeys.redis(doc_id, "draft"),
-            StorageKeys.redis(doc_id, "sv"),
-            StorageKeys.redis(doc_id, "version"),
-        )
+    async def delete_documents(self, locations: list[DocumentLocation]) -> None:
+        if not locations:
+            return
 
-        # MinIO — удалить все объекты с префиксом group/doc
-        await self._delete_s3_prefix(
-            StorageKeys.s3_doc_prefix(group_id, doc_id),
-        )
+        redis_keys: list[str] = []
+        for location in locations:
+            doc_id = location.element_id.value
+            redis_keys.extend(
+                [
+                    StorageKeys.redis(doc_id, "draft"),
+                    StorageKeys.redis(doc_id, "sv"),
+                    StorageKeys.redis(doc_id, "version"),
+                ]
+            )
+
+        await self._redis.delete(*redis_keys)
+
+        for location in locations:
+            await self._delete_s3_prefix(
+                StorageKeys.s3_doc_prefix(
+                    location.group_id.value,
+                    location.element_id.value,
+                ),
+            )
+
+        logger.info("Deleted content for %d documents", len(locations))
 
     async def delete_group(self, group_id: str) -> None:
         """Каскадно удалить все документы проекта."""

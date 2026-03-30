@@ -1,2 +1,3 @@
 from faststream.kafka import KafkaRouter
 from .document_created import document_created_sub_router
+from .documents_deleted import documents_deleted_sub_router
