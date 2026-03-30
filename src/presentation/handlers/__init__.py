@@ -1,1 +1,2 @@
 from .edit_document import EditDocumentHandler
+from .get_document_content import GetDocumentContentHandler
