@@ -19,8 +19,12 @@ from setup import (
 )
 from application.ports.room import SavePolicy
 
-from infrastructure.subscribers.documents import document_created_sub_router
+from infrastructure.subscribers.documents import (
+    document_created_sub_router,
+    documents_deleted_sub_router,
+)
 from infrastructure.subscribers.middlewares import InjectDocumentIdFromMessageMiddleware
+from presentation.http import http_router
 from presentation.ws.controllers.documents import router
 
 logger = logging.getLogger("__name__")
@@ -42,6 +46,7 @@ def create_app() -> FastAPI:
     )
 
     broker.include_router(document_created_sub_router)
+    broker.include_router(documents_deleted_sub_router)
     faststream_integration.setup_dishka(
         container, FastStream(broker, context=ContextRepo())
     )
@@ -57,6 +62,7 @@ def create_app() -> FastAPI:
         await container.close()
 
     app = FastAPI(lifespan=lifespan)
+    app.include_router(http_router)
     app.include_router(router)
 
     app.add_middleware(
