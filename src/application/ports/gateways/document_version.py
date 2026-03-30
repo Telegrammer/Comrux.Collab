@@ -26,6 +26,9 @@ class DocumentVersionCommandGateway(ABC):
     async def delete_document(self, location: DocumentLocation) -> None: ...
 
     @abstractmethod
+    async def delete_documents(self, locations: list[DocumentLocation]) -> None: ...
+
+    @abstractmethod
     async def delete_group(self, group_id: str) -> None: ...
 
 
