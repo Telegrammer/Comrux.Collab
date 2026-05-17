@@ -1,2 +1,4 @@
 from .create_document import CreateDocumentComposition
 from .delete_document_content import DeleteDocumentContentComposition
+from .finalize_room_save import FinalizeRoomSaveComposition
+from .list_documents_presence import ListDocumentsPresenceComposition

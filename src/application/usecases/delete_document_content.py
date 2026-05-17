@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import TypedDict
 
-from application.ports.gateways import DocumentVersionCommandGateway
+from application.ports.gateways import DocumentDraftGateway, DocumentVersionWriteGateway
 from application.ports.room import RoomRegistry
 from domain.entities import DocumentLocation
 from domain.value_objects.id import DocumentGroupId, DocumentId
@@ -34,10 +34,12 @@ class DeleteDocumentContentUsecase:
 
     def __init__(
         self,
-        gateway: DocumentVersionCommandGateway,
+        draft_gateway: DocumentDraftGateway,
+        version_write_gateway: DocumentVersionWriteGateway,
         room_registry: RoomRegistry,
     ):
-        self._gateway: DocumentVersionCommandGateway = gateway
+        self._draft_gateway: DocumentDraftGateway = draft_gateway
+        self._version_write_gateway: DocumentVersionWriteGateway = version_write_gateway
         self._room_registry: RoomRegistry = room_registry
 
     async def __call__(
@@ -54,5 +56,6 @@ class DeleteDocumentContentUsecase:
             await self._room_registry.remove(location)
             locations.append(location)
 
-        await self._gateway.delete_documents(locations)
+        await self._draft_gateway.delete_documents(locations)
+        await self._version_write_gateway.delete_documents(locations)
         return DeleteDocumentContentResponse(deleted_count=len(locations))

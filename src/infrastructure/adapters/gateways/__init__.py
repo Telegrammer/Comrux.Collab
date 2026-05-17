@@ -1,1 +1,5 @@
-from .document import MinIODocumentCommandGateway
+from .document import (
+    MinIODocumentCommandGateway,
+    PublishedDocumentQueryGatewayImpl,
+    EditableDocumentQueryGatewayImpl,
+)

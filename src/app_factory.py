@@ -7,6 +7,7 @@ import dishka.integrations.faststream as faststream_integration
 from faststream.kafka import KafkaBroker
 from faststream import ContextRepo, FastStream
 import logging
+import json
 
 from setup import (
     Settings,
@@ -85,4 +86,6 @@ def create_app() -> FastAPI:
     fastapi_integration.setup_dishka(container=container, app=app)
 
     logger.info("App created")
+    with open("openapi.json", "w") as f:
+        json.dump(app.openapi(), f)
     return app

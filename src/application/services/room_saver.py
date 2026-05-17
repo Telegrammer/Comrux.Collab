@@ -2,7 +2,7 @@ import asyncio
 import logging
 import weakref
 
-from application.ports.gateways import DocumentVersionCommandGateway
+from application.ports.gateways import DocumentDraftGateway
 from application.ports.room import RoomRegistry
 from domain.value_objects import Location
 
@@ -14,10 +14,10 @@ class RoomSaver:
     def __init__(
         self,
         registry: RoomRegistry,
-        command_gateway: DocumentVersionCommandGateway,
+        draft_gateway: DocumentDraftGateway,
     ) -> None:
         self._registry = registry
-        self._gateway = command_gateway
+        self._gateway = draft_gateway
         self._locks: weakref.WeakValueDictionary[str, asyncio.Lock] = (
             weakref.WeakValueDictionary()
         )

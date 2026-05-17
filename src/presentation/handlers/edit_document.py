@@ -35,7 +35,13 @@ class EditDocumentHandler:
 
         await connection.accept()
 
-        actor: Actor = Actor(presented.user_id, presented.user_name)
+        actor: Actor = Actor(
+            id=presented.user_id,
+            name=presented.user_name,
+            team_id=presented.team_id,
+            team_name=presented.team_name,
+            team_color=presented.team_color,
+        )
         location: DocumentLocation = DocumentLocation(
             element_id=DocumentId(presented.document_id),
             group_id=DocumentGroupId(presented.group_id),

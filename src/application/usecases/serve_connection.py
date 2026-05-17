@@ -28,7 +28,6 @@ class ServeConnectionUsecase:
         try:
             await request.room.handle_connection(request.connection)
         finally:
-
             await self._events.publish_client_left(
                 request.location,
                 request.actor,

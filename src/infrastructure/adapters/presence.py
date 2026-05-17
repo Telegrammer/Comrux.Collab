@@ -25,5 +25,14 @@ class InMemoryPresenceTracker(PresenceTracker):
     async def get_actors(self, location: Location) -> list[Actor]:
         return list(self._rooms.get(location.full_path, {}).values())
 
+    async def get_many(
+        self,
+        locations: list[Location],
+    ) -> dict[Location, list[Actor]]:
+        return {
+            location: list(self._rooms.get(location.full_path, {}).values())
+            for location in locations
+        }
+
     async def get_all(self) -> dict[str, list[Actor]]:
         return {path: list(actors.values()) for path, actors in self._rooms.items()}

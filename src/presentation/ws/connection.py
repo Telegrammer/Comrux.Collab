@@ -23,7 +23,10 @@ class StarletteConnectionAdapter:
         return await self._ws.receive_bytes()
 
     async def __anext__(self) -> bytes:
-        return await self.recv()
+        return await self._ws.receive_bytes()
 
     async def send(self, message: bytes) -> None:
-        await self._ws.send_bytes(message)
+        try:
+            await self._ws.send_bytes(message)
+        except WebSocketDisconnect:
+            return

@@ -1,288 +1,214 @@
-import logging
-from datetime import datetime
-
-from botocore.exceptions import ClientError
 from redis.asyncio import Redis
 from types_aiobotocore_s3 import S3Client
 
 from application.ports.gateways import (
-    DocumentVersionCommandGateway,
+    DocumentDraftGateway,
     DocumentVersionQueryGateway,
+    DocumentVersionWriteGateway,
+    RoomSaveChoice,
 )
 from domain.entities import DocumentVersion
-from domain.services import DocumentVersionService
-from domain.value_objects.id import DocumentVersionId
 from domain.entities.document import DocumentLocation
+from domain.value_objects.id import DocumentVersionId
 from infrastructure.adapters import StorageKeys
+from infrastructure.adapters.gateways.document_version_mapper import (
+    DocumentVersionMapper,
+)
+from infrastructure.adapters.gateways.document_version_stores import (
+    VersionRedisStore,
+    VersionS3ReadStore,
+    VersionS3WriteStore,
+)
 
-logger = logging.getLogger(__name__)
 
-
-class DocumentVersionCommandGatewayImpl(DocumentVersionCommandGateway):
-
+class DocumentDraftGatewayImpl(DocumentDraftGateway):
     def __init__(
         self,
-        s3_client: S3Client,
         redis: Redis,
-        version_service: DocumentVersionService,
-        bucket: str = "documents",
         draft_ttl: int = 86400,
     ) -> None:
-        self._s3 = s3_client
-        self._redis = redis
-        self._version_service = version_service
-        self._bucket = bucket
-        self._draft_ttl = draft_ttl
-
-    # ── черновик (Redis) ─────────────────────────────────────
+        self._redis = VersionRedisStore(redis=redis, draft_ttl=draft_ttl)
+        self._mapper = DocumentVersionMapper()
 
     async def save_draft(
         self,
         location: DocumentLocation,
         snapshot: bytes,
     ) -> None:
-        doc_id = location.element_id.value
-        await self._redis.set(
-            StorageKeys.redis(doc_id, "draft"),
-            snapshot,
-            ex=self._draft_ttl,
-        )
+        await self._redis.save_draft(location, snapshot)
 
     async def discard_draft(self, location: DocumentLocation) -> None:
-        doc_id = location.element_id.value
-        await self._redis.delete(
-            StorageKeys.redis(doc_id, "draft"),
-            StorageKeys.redis(doc_id, "sv"),
-            StorageKeys.redis(doc_id, "version"),
-        )
+        await self._redis.discard_draft(location)
 
-    # ── версии (Redis + MinIO) ──────────────────────────────
-
-    async def commit_version(
+    async def stage_room_save(
         self,
         location: DocumentLocation,
-        snapshot: bytes,
-        now: datetime,
-    ) -> DocumentVersion:
-        doc_id = location.element_id.value
-        group_id = location.group_id.value
-
-        # предыдущий state_vector
-        prev_sv = await self._redis.get(StorageKeys.redis(doc_id, "sv"))
-
-        # текущий номер версии
-        raw = await self._redis.get(StorageKeys.redis(doc_id, "version"))
-        new_number = (int(raw) if raw else 0) + 1
-
-        # доменный сервис вычисляет дельту через CRDTCodec
-        version = self._version_service.create_version(
-            document_id=location.element_id,
-            version=DocumentVersionId(new_number),
-            current_snapshot=snapshot,
-            previous_state=prev_sv,
-            now=now,
+        choice: RoomSaveChoice,
+    ) -> None:
+        await self._redis.stage_room_save(
+            location,
+            self._mapper.to_room_save_bytes(choice),
         )
 
-        # MinIO — версия
-        prefix = StorageKeys.s3_version_prefix(group_id, doc_id, new_number)
-        await self._s3.put_object(
-            Bucket=self._bucket,
-            Key=f"{prefix}/snapshot.bin",
-            Body=version.snapshot,
-        )
-        await self._s3.put_object(
-            Bucket=self._bucket,
-            Key=f"{prefix}/delta.bin",
-            Body=version.delta,
-        )
-        await self._s3.put_object(
-            Bucket=self._bucket,
-            Key=f"{prefix}/state_vector.bin",
-            Body=version.state_vector,
-        )
+    async def pull_room_save(
+        self,
+        location: DocumentLocation,
+    ) -> RoomSaveChoice | None:
+        raw_choice = await self._redis.pull_room_save(location)
+        if raw_choice is None:
+            return None
+        return self._mapper.parse_room_save_choice(raw_choice)
 
-        # MinIO — latest
-        await self._s3.put_object(
-            Bucket=self._bucket,
-            Key=StorageKeys.s3_latest(group_id, doc_id),
-            Body=snapshot,
+    async def get_state_vector(self, location: DocumentLocation) -> bytes | None:
+        return await self._redis.get_state_vector(location)
+
+    async def write_state(
+        self,
+        location: DocumentLocation,
+        state_vector: bytes,
+        current_version_id: DocumentVersionId | str | None,
+    ) -> None:
+        normalized_version_id: str | None
+        if current_version_id is None:
+            normalized_version_id = None
+        elif isinstance(current_version_id, DocumentVersionId):
+            normalized_version_id = current_version_id.value
+        else:
+            normalized_version_id = current_version_id
+        await self._redis.write_state(
+            location=location,
+            state_vector=state_vector,
+            current_version_id=normalized_version_id,
         )
-
-        # Redis — обновить метаданные, удалить черновик
-        pipe = self._redis.pipeline()
-        pipe.set(
-            StorageKeys.redis(doc_id, "sv"),
-            version.state_vector,
-            ex=self._draft_ttl,
-        )
-        pipe.set(
-            StorageKeys.redis(doc_id, "version"),
-            new_number,
-            ex=self._draft_ttl,
-        )
-        pipe.delete(StorageKeys.redis(doc_id, "draft"))
-        await pipe.execute()
-
-        logger.info("Committed v%d for %s", new_number, doc_id)
-        return version
-
-    # ── удаление ─────────────────────────────────────────────
-
-    async def delete_document(self, location: DocumentLocation) -> None:
-        await self.delete_documents([location])
 
     async def delete_documents(self, locations: list[DocumentLocation]) -> None:
         if not locations:
             return
-
-        redis_keys: list[str] = []
-        for location in locations:
-            doc_id = location.element_id.value
-            redis_keys.extend(
-                [
-                    StorageKeys.redis(doc_id, "draft"),
-                    StorageKeys.redis(doc_id, "sv"),
-                    StorageKeys.redis(doc_id, "version"),
-                ]
-            )
-
-        await self._redis.delete(*redis_keys)
-
-        for location in locations:
-            await self._delete_s3_prefix(
-                StorageKeys.s3_doc_prefix(
-                    location.group_id.value,
-                    location.element_id.value,
-                ),
-            )
-
-        logger.info("Deleted content for %d documents", len(locations))
-
-    async def delete_group(self, group_id: str) -> None:
-        """Каскадно удалить все документы проекта."""
-        # TODO: Redis — нужен scan по паттерну или хранить маппинг group→docs
-        await self._delete_s3_prefix(
-            StorageKeys.s3_group_prefix(group_id),
-        )
-
-    async def _delete_s3_prefix(self, prefix: str) -> None:
-        """Удалить все объекты с данным префиксом."""
-        paginator = self._s3.get_paginator("list_objects_v2")
-
-        async for page in paginator.paginate(
-            Bucket=self._bucket,
-            Prefix=prefix,
-        ):
-            objects = page.get("Contents", [])
-            if not objects:
-                continue
-
-            await self._s3.delete_objects(
-                Bucket=self._bucket,
-                Delete={
-                    "Objects": [{"Key": obj["Key"]} for obj in objects],
-                },
-            )
+        await self._redis.delete_documents_keys(locations)
 
 
-class DocumentVersionQueryGatewayImpl(DocumentVersionQueryGateway):
-
+class DocumentVersionWriteGatewayImpl(DocumentVersionWriteGateway):
     def __init__(
         self,
         s3_client: S3Client,
-        redis: Redis,
         bucket: str = "documents",
     ) -> None:
-        self._s3 = s3_client
-        self._redis = redis
-        self._bucket = bucket
+        self._s3_write = VersionS3WriteStore(s3_client=s3_client, bucket=bucket)
+        self._mapper = DocumentVersionMapper()
 
-    async def load_latest(
+    async def write_version(
         self,
         location: DocumentLocation,
-    ) -> bytes | None:
-        draft = await self.load_draft(location)
-        if draft is not None:
-            return draft
-        return await self._get_s3_object(
-            StorageKeys.s3_latest(location.group_id, location.element_id.value),
+        version: DocumentVersion,
+    ) -> None:
+        group_id = location.group_id.value
+        doc_id = location.element_id.value
+        version_id = version.id_
+        await self._s3_write.put(
+            StorageKeys.s3_version_snapshot(group_id, doc_id, version_id),
+            version.snapshot,
+        )
+        await self._s3_write.put(
+            StorageKeys.s3_version_delta(group_id, doc_id, version_id),
+            version.delta,
+        )
+        await self._s3_write.put(
+            StorageKeys.s3_version_state_vector(group_id, doc_id, version_id),
+            version.state_vector,
+        )
+        await self._s3_write.put(
+            StorageKeys.s3_version_meta(group_id, doc_id, version_id),
+            self._mapper.to_version_meta_bytes(version),
         )
 
-    async def load_draft(
+    async def write_current(
         self,
         location: DocumentLocation,
-    ) -> bytes | None:
-        return await self._redis.get(
-            StorageKeys.redis(location.element_id.value, "draft"),
+        snapshot: bytes,
+        version: DocumentVersion | None,
+    ) -> None:
+        group_id = location.group_id.value
+        doc_id = location.element_id.value
+        await self._s3_write.put(StorageKeys.s3_current(group_id, doc_id), snapshot)
+        await self._s3_write.put(
+            StorageKeys.s3_current_meta(group_id, doc_id),
+            self._mapper.to_current_meta_bytes(version),
         )
 
-    # FIX: signature matches port now (location, not document_id)
+    async def delete_documents(self, locations: list[DocumentLocation]) -> None:
+        if not locations:
+            return
+        for location in locations:
+            await self._s3_write.delete_prefix(
+                StorageKeys.s3_doc_prefix(
+                    location.group_id.value,
+                    location.element_id.value,
+                )
+            )
+
+    async def delete_group(self, group_id: str) -> None:
+        await self._s3_write.delete_prefix(StorageKeys.s3_group_prefix(group_id))
+
+
+class DocumentVersionQueryGatewayImpl(DocumentVersionQueryGateway):
+    def __init__(
+        self,
+        s3_client: S3Client,
+        bucket: str = "documents",
+    ) -> None:
+        self._s3_read = VersionS3ReadStore(s3_client=s3_client, bucket=bucket)
+        self._mapper = DocumentVersionMapper()
+
     async def get_version(
         self,
         location: DocumentLocation,
-        version_number: int,
+        version_id: DocumentVersionId,
     ) -> DocumentVersion | None:
-        prefix = StorageKeys.s3_version_prefix(
-            location.group_id,
-            location.element_id.value,
-            version_number,
+        group_id = location.group_id.value
+        doc_id = location.element_id.value
+        snapshot = await self._s3_read.get(
+            StorageKeys.s3_version_snapshot(group_id, doc_id, version_id.value)
         )
-        snapshot = await self._get_s3_object(f"{prefix}/snapshot.bin")
         if snapshot is None:
             return None
-        delta = await self._get_s3_object(f"{prefix}/delta.bin")
-        sv = await self._get_s3_object(f"{prefix}/state_vector.bin")
-        return DocumentVersion(
-            id_=DocumentVersionId(version_number),
-            document=location.element_id,
-            version_number=version_number,
-            snapshot=snapshot,
-            delta=delta or b"",
-            state_vector=sv or b"",
-            created_at=datetime.utcnow(),
+        delta = await self._s3_read.get(
+            StorageKeys.s3_version_delta(group_id, doc_id, version_id.value)
         )
+        state_vector = await self._s3_read.get(
+            StorageKeys.s3_version_state_vector(group_id, doc_id, version_id.value)
+        )
+        meta_raw = await self._s3_read.get(
+            StorageKeys.s3_version_meta(group_id, doc_id, version_id.value)
+        )
+        if meta_raw is None:
+            return None
+        meta = self._mapper.parse_version_meta(meta_raw)
+        return self._mapper.to_entity(location, meta, snapshot, delta, state_vector)
 
-    # FIX: uses location, not document_id
-    async def get_latest_version(
+    async def get_current_version(
         self,
         location: DocumentLocation,
     ) -> DocumentVersion | None:
-        raw = await self._redis.get(
-            StorageKeys.redis(location.element_id.value, "version"),
+        current_meta = await self._s3_read.get(
+            StorageKeys.s3_current_meta(
+                location.group_id.value, location.element_id.value
+            )
         )
-        if raw is None:
+        if current_meta is None:
             return None
-        return await self.get_version(location, int(raw))
+        version_id = self._mapper.parse_current_version_id(current_meta)
+        if version_id is None:
+            return None
+        return await self.get_version(location, version_id)
 
-    # FIX: renamed from list_versions_by_location
     async def list_versions(
         self,
         location: DocumentLocation,
     ) -> list[DocumentVersion]:
-        prefix = StorageKeys.s3_versions_prefix(
-            location.group_id,
-            location.element_id.value,
-        )
         versions: list[DocumentVersion] = []
-        paginator = self._s3.get_paginator("list_objects_v2")
-        async for page in paginator.paginate(
-            Bucket=self._bucket,
-            Prefix=prefix,
-            Delimiter="/",
-        ):
-            for cp in page.get("CommonPrefixes", []):
-                num = int(cp["Prefix"].rstrip("/").split("/")[-1])
-                v = await self.get_version(location, num)
-                if v is not None:
-                    versions.append(v)
-        versions.sort(key=lambda v: v.version_number)
+        for raw_version_id in await self._s3_read.list_version_ids(location):
+            version = await self.get_version(location, DocumentVersionId(raw_version_id))
+            if version is not None:
+                versions.append(version)
+        versions.sort(key=lambda item: item.created_at)
         return versions
-
-    async def _get_s3_object(self, key: str) -> bytes | None:
-        try:
-            resp = await self._s3.get_object(Bucket=self._bucket, Key=key)
-            return await resp["Body"].read()
-        except ClientError as e:
-            if e.response["Error"]["Code"] in ("NoSuchKey", "404"):
-                return None
-            raise

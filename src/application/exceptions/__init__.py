@@ -3,6 +3,8 @@ from .document import (
     DocumentAlreadyExistsError,
     DocumentNotFoundError,
     DocumentNotInGroupError,
+    DocumentVersionNotFoundError,
+    InvalidRoomSaveChoiceError,
 )
 from .base import (
     InconsistentDataError,

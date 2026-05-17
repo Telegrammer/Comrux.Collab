@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from .id import Id
 
 
-@dataclass
+@dataclass(frozen=True)
 class Location[elemT: Id, grpT: Id]:
     element_id: elemT
     group_id: grpT

@@ -23,7 +23,7 @@ class DocumentService:
         id_: DocumentId = self._id_geneartor() if not document_id else document_id
         return Document(
             id_=id_,
-            location=DocumentLocation(document_id, group),
-            current_version=DocumentVersionId(1),
+            location=DocumentLocation(id_, group),
+            current_version=None,
             content=given_content,
         )

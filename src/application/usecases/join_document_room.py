@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from domain.entities.document import Document, DocumentLocation
-from application.ports.gateways import DocumentQueryGateway
+from application.ports.gateways import EditableDocumentQueryGateway
 from application.ports.room import RoomRegistry, RoomFactory, Room
 from application.exceptions import DocumentNotFoundError
 
@@ -17,11 +17,11 @@ class JoinDocumentRoomUsecase:
         self,
         room_registry: RoomRegistry,
         room_factory: RoomFactory,
-        document_gateway: DocumentQueryGateway,
+        document_gateway: EditableDocumentQueryGateway,
     ):
         self._room_registry: RoomRegistry = room_registry
         self._room_factory: RoomFactory = room_factory
-        self._document_gateway: DocumentQueryGateway = document_gateway
+        self._document_gateway: EditableDocumentQueryGateway = document_gateway
 
     async def __call__(self, request: JoinDocumentRoomRequest) -> Room:
 

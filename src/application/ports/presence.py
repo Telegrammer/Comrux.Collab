@@ -20,5 +20,12 @@ class PresenceTracker(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    async def get_many(
+        self,
+        locations: list[Location],
+    ) -> dict[Location, list[Actor]]:
+        raise NotImplementedError
+
+    @abstractmethod
     async def get_all(self) -> dict[str, list[Actor]]:
         raise NotImplementedError

@@ -1,6 +1,7 @@
 from .gateways import (
     DocumentCommandGateway,
     DocumentQueryGateway,
+    EditableDocumentQueryGateway,
 )
 from .clock import Clock
 from .transaction import Transaction

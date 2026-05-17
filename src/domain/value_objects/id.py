@@ -14,9 +14,12 @@ class Id[T](ValueObject):
     def __eq__(self, other) -> bool:
         return self.value == other.value
 
+    def __hash__(self) -> int:
+        return hash(self.value)
 
 
-@dataclass
+
+@dataclass(eq=False)
 class Uuid4(Id[str]):
 
     def __post_init__(self):
@@ -28,7 +31,7 @@ class Uuid4(Id[str]):
             raise DomainFieldError("value is not an id")
 
 
-@dataclass
+@dataclass(eq=False)
 class Uuid7(Id[str]):
 
     @property
@@ -50,4 +53,4 @@ class DocumentId(Uuid4): ...
 
 class DocumentGroupId(Uuid4): ...
 
-class DocumentVersionId(Id[int]) : ...
+class DocumentVersionId(Uuid4): ...

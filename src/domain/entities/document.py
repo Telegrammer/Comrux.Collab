@@ -4,7 +4,7 @@ from .base import Entity
 from ..value_objects import DocumentId, DocumentGroupId, Location, DocumentVersionId
 
 
-@dataclass
+@dataclass(frozen=True)
 class DocumentLocation(Location[DocumentId, DocumentGroupId]): ...
 
 
@@ -12,5 +12,5 @@ class DocumentLocation(Location[DocumentId, DocumentGroupId]): ...
 class Document(Entity[DocumentId]):
 
     location: DocumentLocation
-    current_version: DocumentVersionId
+    current_version: DocumentVersionId | None
     content: bytes = field(default=b"", repr=False)

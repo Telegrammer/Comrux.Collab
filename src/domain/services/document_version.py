@@ -14,6 +14,7 @@ class DocumentVersionService:
         self,
         document_id: DocumentId,
         version: DocumentVersionId,
+        name: str,
         current_snapshot: bytes,
         previous_state: bytes | None,
         now: datetime,
@@ -30,8 +31,12 @@ class DocumentVersionService:
         return DocumentVersion(
             id_=version,
             document=document_id,
+            name=name,
             snapshot=current_snapshot,
             delta=delta,
             state_vector=current_state,
             created_at=now,
         )
+
+    def extract_state_vector(self, snapshot: bytes) -> bytes:
+        return self._codec.extract_state_vector(snapshot)

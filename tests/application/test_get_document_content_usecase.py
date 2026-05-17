@@ -12,7 +12,7 @@ from application.usecases import (
     GetDocumentContentUsecase,
 )
 from domain.entities import Document, DocumentLocation
-from domain.value_objects.id import DocumentGroupId, DocumentId, DocumentVersionId
+from domain.value_objects.id import DocumentGroupId, DocumentId
 
 
 class FakeDocumentQueryGateway:
@@ -36,7 +36,7 @@ def _build_document(location: DocumentLocation, content: bytes) -> Document:
     return Document(
         id_=location.element_id,
         location=location,
-        current_version=DocumentVersionId(3),
+        current_version=None,
         content=content,
     )
 

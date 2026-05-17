@@ -13,15 +13,17 @@ from application.ports.room import (
 )
 from application.ports.gateways import (
     DocumentQueryGateway,
-    DocumentVersionCommandGateway,
+    EditableDocumentQueryGateway,
+    DocumentDraftGateway,
     DocumentVersionQueryGateway,
+    DocumentVersionWriteGateway,
 )
 from application.ports.presence import PresenceTracker
 from application.services.room_saver import RoomSaver
 from application.services.room_lifecycle import RoomLifecycleHandler
 from application.services.room_presence import RoomPresenceHandler
-
-from domain.services import DocumentVersionService
+from application.usecases import FinalizeRoomSaveUsecase
+from application.compositions import FinalizeRoomSaveComposition
 
 from infrastructure.room.registry import InMemoryRoomRegistry
 from infrastructure.room.factory import YjsRoomFactory
@@ -31,10 +33,14 @@ from infrastructure.room.save_policies.periodic import PeriodicSavePolicy
 from infrastructure.room.save_policies.composite import CompositeSavePolicy
 from infrastructure.adapters.presence import InMemoryPresenceTracker
 
-from infrastructure.adapters.gateways.document import DocumentQueryGatewayImpl
+from infrastructure.adapters.gateways.document import (
+    PublishedDocumentQueryGatewayImpl,
+    EditableDocumentQueryGatewayImpl,
+)
 from infrastructure.adapters.gateways.document_version import (
-    DocumentVersionCommandGatewayImpl,
+    DocumentDraftGatewayImpl,
     DocumentVersionQueryGatewayImpl,
+    DocumentVersionWriteGatewayImpl,
 )
 
 
@@ -49,30 +55,42 @@ class RoomProvider(Provider):
     def document_query_gateway(
         self,
         s3_client: S3Client,
-        redis: Redis,
     ) -> DocumentQueryGateway:
-        return DocumentQueryGatewayImpl(s3_client=s3_client, redis=redis)
+        return PublishedDocumentQueryGatewayImpl(s3_client=s3_client)
 
     @provide
-    def version_command_gateway(
+    def editable_document_query_gateway(
+        self,
+        redis: Redis,
+        document_query_gateway: DocumentQueryGateway,
+    ) -> EditableDocumentQueryGateway:
+        return EditableDocumentQueryGatewayImpl(
+            redis=redis,
+            published_gateway=document_query_gateway,
+        )
+
+    @provide
+    def draft_gateway(
+        self,
+        redis: Redis,
+    ) -> DocumentDraftGateway:
+        return DocumentDraftGatewayImpl(
+            redis=redis,
+        )
+
+    @provide
+    def version_write_gateway(
         self,
         s3_client: S3Client,
-        redis: Redis,
-        version_service: DocumentVersionService,
-    ) -> DocumentVersionCommandGateway:
-        return DocumentVersionCommandGatewayImpl(
-            s3_client=s3_client,
-            redis=redis,
-            version_service=version_service,
-        )
+    ) -> DocumentVersionWriteGateway:
+        return DocumentVersionWriteGatewayImpl(s3_client=s3_client)
 
     @provide
     def version_query_gateway(
         self,
         s3_client: S3Client,
-        redis: Redis,
     ) -> DocumentVersionQueryGateway:
-        return DocumentVersionQueryGatewayImpl(s3_client=s3_client, redis=redis)
+        return DocumentVersionQueryGatewayImpl(s3_client=s3_client)
 
     # ── Registry + Presence ──────────────────────────────────
 
@@ -89,6 +107,8 @@ class RoomProvider(Provider):
     # ── Saver ────────────────────────────────────────────────
 
     room_saver = provide(RoomSaver)
+    finalize_room_save_usecase = provide(FinalizeRoomSaveUsecase)
+    finalize_room_save_composition = provide(FinalizeRoomSaveComposition)
 
     # ── Save Policy ──────────────────────────────────────────
 
@@ -112,13 +132,13 @@ class RoomProvider(Provider):
         self,
         clock: Clock,
         registry: RoomRegistry,
-        gateway: DocumentVersionCommandGateway,
+        finalize_room_save: FinalizeRoomSaveComposition,
         save_policy: SavePolicy,
     ) -> RoomLifecycleHandler:
         return RoomLifecycleHandler(
             clock=clock,
             registry=registry,
-            gateway=gateway,
+            finalize_room_save=finalize_room_save,
             save_policy=save_policy,
         )
 

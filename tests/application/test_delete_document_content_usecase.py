@@ -42,6 +42,17 @@ class FakeDocumentVersionCommandGateway:
         self._events.append(f"delete:{joined_paths}")
 
 
+class FakeDocumentDraftGateway:
+    def __init__(self, events: list[str]) -> None:
+        self._events = events
+        self.deleted_locations: list[DocumentLocation] = []
+
+    async def delete_documents(self, locations: list[DocumentLocation]) -> None:
+        self.deleted_locations = locations
+        joined_paths = ",".join(location.full_path for location in locations)
+        self._events.append(f"draft_delete:{joined_paths}")
+
+
 async def test_delete_document_content_usecase_closes_rooms_before_bulk_delete() -> None:
     # arrange
     group_id = str(DocumentGroupId("6d653010-7255-402f-90ca-4d28f6a02b39").value)
@@ -57,9 +68,11 @@ async def test_delete_document_content_usecase_closes_rooms_before_bulk_delete()
         rooms={first_location.full_path: first_room},
         events=events,
     )
+    draft_gateway = FakeDocumentDraftGateway(events=events)
     gateway = FakeDocumentVersionCommandGateway(events=events)
     usecase = DeleteDocumentContentUsecase(
-        gateway=gateway,
+        draft_gateway=draft_gateway,
+        version_write_gateway=gateway,
         room_registry=room_registry,
     )
     request = DeleteDocumentContentRequest.from_primitives(
@@ -85,5 +98,6 @@ async def test_delete_document_content_usecase_closes_rooms_before_bulk_delete()
         f"close:{first_location.full_path}",
         f"remove:{first_location.full_path}",
         f"remove:{group_id}/{second_document_id}",
+        f"draft_delete:{first_location.full_path},{group_id}/{second_document_id}",
         f"delete:{first_location.full_path},{group_id}/{second_document_id}",
     ]

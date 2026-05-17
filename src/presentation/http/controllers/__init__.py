@@ -1,6 +1,12 @@
 from fastapi import APIRouter
 
 from .content import create_get_document_content_router
+from .group_content import create_list_group_document_content_router
+from .presence import create_list_documents_presence_router
+from .versions import create_document_versions_router
 
 http_router = APIRouter()
+http_router.include_router(create_list_group_document_content_router())
+http_router.include_router(create_list_documents_presence_router())
 http_router.include_router(create_get_document_content_router())
+http_router.include_router(create_document_versions_router())

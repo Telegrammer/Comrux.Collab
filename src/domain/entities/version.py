@@ -9,6 +9,7 @@ from ..value_objects import DocumentVersionId, DocumentId
 class DocumentVersion(Entity[DocumentVersionId]):
 
     document: DocumentId
+    name: str
     snapshot: bytes = field(repr=False)
     delta: bytes = field(repr=False)
     state_vector: bytes = field(repr=False)

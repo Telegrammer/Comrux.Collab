@@ -118,10 +118,12 @@ class FakeServeConnectionUsecase:
 
 def _make_ticket() -> Ticket:
     return Ticket(
+        id="ticket-123",
         user_id="user-123",
         user_name="Test User",
         document_id=str(uuid4()),
         group_id=str(uuid4()),
+        expired_at=1893456000.0,
     )
 
 
@@ -138,6 +140,7 @@ async def test_edit_document_handler_full_flow() -> None:
     join_usecase = FakeJoinDocumentRoomUsecase(room)
     serve_usecase = FakeServeConnectionUsecase()
     handler = EditDocumentHandler(
+        ticket_registry=object(),
         ticket_presenter=presenter,
         join_usecase=join_usecase,
         serve_usecase=serve_usecase,
@@ -184,6 +187,7 @@ async def test_edit_document_handler_accept_before_join() -> None:
     connection = OrderTrackingConnection()
     room = FakeRoom()
     handler = EditDocumentHandler(
+        ticket_registry=object(),
         ticket_presenter=MockTicketPresenter(ticket),
         join_usecase=OrderTrackingJoinUsecase(room),
         serve_usecase=FakeServeConnectionUsecase(),
@@ -205,6 +209,7 @@ async def test_edit_document_handler_propagates_presenter_error() -> None:
     connection = FakeConnection()
     room = FakeRoom()
     handler = EditDocumentHandler(
+        ticket_registry=object(),
         ticket_presenter=FailingTicketPresenter(),
         join_usecase=FakeJoinDocumentRoomUsecase(room),
         serve_usecase=FakeServeConnectionUsecase(),
@@ -213,3 +218,35 @@ async def test_edit_document_handler_propagates_presenter_error() -> None:
     # act & assert
     with pytest.raises(InvalidTicketError, match="Ticket structure are invalid"):
         await handler("invalid-ticket", connection)
+
+
+async def test_edit_document_handler_propagates_team_metadata_to_actor() -> None:
+    ticket = Ticket(
+        id="ticket-team",
+        user_id="user-team",
+        user_name="Team User",
+        document_id=str(uuid4()),
+        group_id=str(uuid4()),
+        expired_at=1893456000.0,
+        team_id=str(uuid4()),
+        team_name="BlueTeam",
+        team_color="#123abc",
+    )
+    presenter = MockTicketPresenter(ticket)
+    connection = FakeConnection()
+    room = FakeRoom()
+    join_usecase = FakeJoinDocumentRoomUsecase(room)
+    serve_usecase = FakeServeConnectionUsecase()
+    handler = EditDocumentHandler(
+        ticket_registry=object(),
+        ticket_presenter=presenter,
+        join_usecase=join_usecase,
+        serve_usecase=serve_usecase,
+    )
+
+    await handler("team-ticket", connection)
+
+    assert serve_usecase.last_request is not None
+    assert serve_usecase.last_request.actor.team_id == ticket.team_id
+    assert serve_usecase.last_request.actor.team_name == "BlueTeam"
+    assert serve_usecase.last_request.actor.team_color == "#123abc"
